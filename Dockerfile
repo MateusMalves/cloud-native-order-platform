@@ -1,25 +1,28 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: dependencies in a venv, slim non-root runtime.
+# The runtime image carries no pip/setuptools: the app runs from the venv.
 
-FROM python:3.12-slim AS builder
+FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt .
 RUN python -m venv /opt/venv \
-    && /opt/venv/bin/pip install --upgrade pip setuptools \
-    && /opt/venv/bin/pip install -r requirements.txt
+    && /opt/venv/bin/pip install --upgrade pip \
+    && /opt/venv/bin/pip install -r requirements.txt \
+    && /opt/venv/bin/pip uninstall -y setuptools
 
-FROM python:3.12-slim AS runtime
+FROM python:3.13-slim AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-# Pull Debian security updates so the Trivy gate sees patched libc/openssl.
+# Debian security updates, then drop pip/setuptools/ensurepip entirely:
+# nothing in production installs packages.
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/pip uninstall -y setuptools \
-    && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled
+    && /usr/local/bin/pip uninstall -y pip setuptools \
+    && rm -rf /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
