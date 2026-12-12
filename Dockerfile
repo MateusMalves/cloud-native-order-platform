@@ -17,7 +17,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 # Pull Debian security updates so the Trivy gate sees patched libc/openssl.
 RUN apt-get update \
     && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade setuptools
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
