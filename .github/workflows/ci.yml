@@ -151,6 +151,24 @@ jobs:
             kubeconform -strict -summary -ignore-missing-schemas "/tmp/manifests-$env.yaml"
           done
 
+      - name: Promotion gate (placeholders block promotion, fixture proves it)
+        run: |
+          set -euo pipefail
+          # main carries placeholders until prod is provisioned, so the
+          # gate is not a per-push blocker; CI proves it instead: it
+          # must fail on the shipped overlays and pass after injection.
+          if python3 scripts/inject_terraform_outputs.py --check; then
+            echo "::error::promotion gate passed with placeholders present"
+            exit 1
+          fi
+          work="$(mktemp -d)"
+          cp -r k8s "$work/"
+          cat > "$work/tf.json" <<'JSON'
+          {"rds_master_secret_arn":{"value":"arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds!db-fixture"},"app_config_secret_name":{"value":"order-platform-prod/app-config"},"app_iam_role_arn":{"value":"arn:aws:iam::123456789012:role/order-platform-prod-app"},"artifacts_bucket":{"value":"fixture-artifacts"},"aws_region":{"value":"eu-west-1"}}
+          JSON
+          python3 scripts/inject_terraform_outputs.py --root "$work" --outputs "$work/tf.json"
+          python3 scripts/inject_terraform_outputs.py --root "$work" --check
+
   ansible:
     name: Ansible (ansible-lint + syntax check)
     runs-on: ubuntu-24.04
