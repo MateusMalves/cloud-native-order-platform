@@ -136,17 +136,25 @@ exist after Terraform runs in a real account, and this repository never
 commits a fabricated one:
 
 ```bash
-terraform -chdir=terraform apply
+cp terraform/prod.tfvars.example terraform/prod.tfvars  # review it
+terraform -chdir=terraform apply -var-file=prod.tfvars
 terraform -chdir=terraform output -json > /tmp/tf-outputs.json
 python scripts/inject_terraform_outputs.py --outputs /tmp/tf-outputs.json
 python scripts/inject_terraform_outputs.py --check   # promotion gate
 git commit -am "Promote prod overlays to provisioned AWS resources"
 ```
 
-The injector writes `rds_master_secret_arn`, `app_config_secret_name`,
-`app_iam_role_arn`, `artifacts_bucket` and `aws_region` into the prod /
+The variable defaults are dev (`environment = "dev"`,
+`app_namespace = "orders-dev"`), so the prod flow always passes
+`-var-file=prod.tfvars` (`environment = "prod"`,
+`app_namespace = "orders-prod"`) — and the injector refuses outputs
+from any other environment, so a bare dev apply can never inject dev
+ARNs into the prod overlays. It writes `rds_master_secret_arn`,
+`app_config_secret_name`, `app_iam_role_arn`, `artifacts_bucket` and
+`aws_region` (ConfigMap and SecretStore alike) into the prod /
 prod-secrets overlays and fails loudly if an output is missing. The
-`--check` gate fails while any placeholder survives; it runs at
+`--check` gate exits 2 while any placeholder survives (1 is an
+execution error); it runs at
 promotion time (and in CI against an injected fixture, proving the
 gate), deliberately not as a blocking check on every push — `main`
 legitimately carries placeholders until an environment is provisioned.
@@ -201,7 +209,7 @@ Every push runs six GitHub Actions jobs:
 
 | Job           | What it proves                                             |
 | ------------- | ---------------------------------------------------------- |
-| `python`      | Ruff check + format (blocking) + 48 pytest tests           |
+| `python`      | Ruff check + format (blocking) + 54 pytest tests           |
 | `terraform`   | `fmt -check`, `init`, `validate`, tflint, Checkov (blocking) |
 | `kubernetes`  | Kustomize build for dev/prod + kubeconform strict schemas  |
 | `ansible`     | ansible-lint + playbook syntax check                       |

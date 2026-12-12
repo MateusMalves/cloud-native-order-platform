@@ -41,15 +41,18 @@ The prod overlays carry placeholders (`REPLACE-ME-...`) until an
 environment is provisioned. Promotion is scripted, in this order:
 
 ```bash
-terraform -chdir=terraform apply
+cp terraform/prod.tfvars.example terraform/prod.tfvars  # review it
+terraform -chdir=terraform apply -var-file=prod.tfvars
 terraform -chdir=terraform output -json > /tmp/tf-outputs.json
 python scripts/inject_terraform_outputs.py --outputs /tmp/tf-outputs.json
 python scripts/inject_terraform_outputs.py --check
 git commit -am "Promote prod overlays to provisioned AWS resources"
 ```
 
-Argo CD then syncs `order-platform-secrets` (wave 1; its PostSync gate
-waits for the Secret) before the application (wave 2). The `--check`
-gate blocks a promotion that still contains placeholders; it is not a
+The defaults are dev, so prod always applies with
+`-var-file=prod.tfvars`; the injector refuses non-prod outputs. Argo CD
+then syncs `order-platform-secrets` (wave 1; its PostSync gate waits
+for the Secret) before the application (wave 2). The `--check` gate
+(exit 2) blocks a promotion that still contains placeholders; it is not a
 per-push CI gate, because `main` carries placeholders by design until
 provisioning happens. CI instead proves the gate against a fixture.

@@ -7,14 +7,23 @@ only exist after ``terraform apply`` in a real AWS account -- this repo
 never commits a fabricated ARN. Promotion is therefore a step, not a
 hand edit:
 
-    terraform -chdir=terraform apply
+    cp terraform/prod.tfvars.example terraform/prod.tfvars  # review it
+    terraform -chdir=terraform apply -var-file=prod.tfvars
     terraform -chdir=terraform output -json > /tmp/tf-outputs.json
     python scripts/inject_terraform_outputs.py --outputs /tmp/tf-outputs.json
     python scripts/inject_terraform_outputs.py --check   # promotion gate
     git commit -am "Promote prod overlays to provisioned AWS resources"
 
-``--check`` is the promotion gate: it exits non-zero while any
-placeholder survives in the prod / prod-secrets overlays. It is run
+The variable defaults are dev (``environment = "dev"``,
+``app_namespace = "orders-dev"``), so a bare ``terraform apply`` would
+provision dev resources whose ARNs must never land in the prod
+overlays. The injector therefore refuses outputs whose ``environment``
+is not ``prod`` or whose ``app_namespace`` is not ``orders-prod``.
+
+``--check`` is the promotion gate: it exits 2 while any placeholder
+survives in the prod / prod-secrets overlays (exit 1 is reserved for
+execution errors, so CI can tell a legitimate gate failure from a
+broken script). It is run
 before committing a promotion (and in CI against an injected fixture,
 proving the gate works) -- it is deliberately NOT a blocking check on
 every push to main, because main legitimately carries placeholders
@@ -66,6 +75,10 @@ INJECTIONS: dict[str, list[tuple[str, str]]] = {
             "k8s/overlays/prod/patches/configmap.yaml",
             r"(AWS_REGION:\s*)\S+",
         ),
+        (
+            "k8s/overlays/prod-secrets/secretstore.yaml",
+            r"(region:\s*)\S+",
+        ),
     ],
 }
 
@@ -76,7 +89,13 @@ CHECKED_PATHS = (
 
 
 class InjectionError(RuntimeError):
-    pass
+    """Execution error -- exit 1. Placeholders use exit 2 (see main)."""
+
+
+# The overlays this script writes are production. Refusing non-prod
+# outputs here is what stops a bare `terraform apply` (dev defaults)
+# from injecting dev ARNs into prod.
+REQUIRED_ENVIRONMENT = {"environment": "prod", "app_namespace": "orders-prod"}
 
 
 def load_outputs(path: Path | None, terraform_dir: Path) -> dict[str, str]:
@@ -109,6 +128,15 @@ def load_outputs(path: Path | None, terraform_dir: Path) -> dict[str, str]:
 
 
 def inject(root: Path, values: dict[str, str]) -> list[str]:
+    for name, expected in REQUIRED_ENVIRONMENT.items():
+        actual = values.get(name)
+        if actual != expected:
+            raise InjectionError(
+                f"refusing to inject into prod overlays: output {name} is "
+                f"{actual!r}, expected {expected!r} -- apply with "
+                "-var-file=prod.tfvars (environment=prod, "
+                "app_namespace=orders-prod), not the dev defaults"
+            )
     missing = [name for name in INJECTIONS if not values.get(name)]
     if missing:
         raise InjectionError(
@@ -179,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                     "Terraform outputs before promoting",
                     file=sys.stderr,
                 )
-                return 1
+                return 2
             print("promotion gate: no placeholders in prod overlays")
             return 0
         terraform_dir = args.terraform_dir or root / "terraform"
@@ -191,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             print("placeholders remain after injection:", file=sys.stderr)
             for hit in hits:
                 print(f"  {hit}", file=sys.stderr)
-            return 1
+            return 2
         print("prod overlays now carry the provisioned values; commit them to promote")
         return 0
     except InjectionError as exc:

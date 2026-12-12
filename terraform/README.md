@@ -19,12 +19,17 @@ This stack is **never applied from this repository's CI**. CI runs only
 ## Usage (real account)
 
 ```bash
-cp terraform.tfvars.example terraform.tfvars   # adjust values
 cp backend.hcl.example backend.hcl             # after bootstrapping state bucket/lock table
 terraform init -backend-config=backend.hcl
+# dev (defaults are dev: environment=dev, app_namespace=orders-dev):
+cp terraform.tfvars.example terraform.tfvars   # adjust values
 terraform plan
 terraform apply   # manual, reviewed -- not automated here
 aws eks update-kubeconfig --region eu-west-1 --name order-platform-dev
+# prod: never a bare apply -- the defaults would provision dev and the
+# overlay injector would (rightly) refuse the outputs.
+cp prod.tfvars.example prod.tfvars             # environment=prod, app_namespace=orders-prod
+terraform -chdir=. apply -var-file=prod.tfvars
 ```
 
 Then wire the outputs into the cluster manifests:

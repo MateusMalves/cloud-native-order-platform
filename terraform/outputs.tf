@@ -1,3 +1,13 @@
+output "environment" {
+  description = "Deployment environment these resources belong to. The prod overlay injector refuses anything but prod."
+  value       = var.environment
+}
+
+output "app_namespace" {
+  description = "Kubernetes namespace the IRSA trust policy is scoped to. The prod overlay injector requires orders-prod."
+  value       = var.app_namespace
+}
+
 output "aws_region" {
   description = "Region everything was deployed to."
   value       = var.aws_region
