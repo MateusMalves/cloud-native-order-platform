@@ -24,7 +24,7 @@ env:
   PROMETHEUS_VERSION: "3.4.1"
   KUSTOMIZE_VERSION: "v5.6.0"
   KUBECONFORM_VERSION: "v0.6.7"
-  IMAGE_NAME: ghcr.io/${{ github.repository }}
+  IMAGE_NAME: ghcr.io/mateusmalves/cloud-native-order-platform
 
 jobs:
   python:
@@ -172,13 +172,9 @@ jobs:
         working-directory: ansible
         run: ansible-lint --offline .
 
-      - name: Syntax check (when a top-level playbook exists)
-        run: |
-          for playbook in ansible/playbooks/site.yml; do
-            if [ -f "$playbook" ]; then
-              ansible-playbook --syntax-check "$playbook"
-            fi
-          done
+      - name: Syntax check
+        working-directory: ansible
+        run: ansible-playbook --syntax-check playbooks/site.yml
 
   observability:
     name: Observability (promtool)
