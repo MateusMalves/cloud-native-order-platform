@@ -1,0 +1,105 @@
+# Recording + alert rules — cloud-native-order-platform
+# Validate with: promtool check rules observability/prometheus/rules/alerts.yml
+# Metric contract is documented in ../prometheus.yml.
+
+groups:
+  - name: order-app-recording
+    interval: 30s
+    rules:
+      - record: job:http_requests:rate5m
+        expr: sum by (job) (rate(http_requests_total{job="order-app"}[5m]))
+
+      - record: job:http_5xx_ratio:rate5m
+        expr: |
+          sum(rate(http_requests_total{job="order-app", status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total{job="order-app"}[5m])), 0.001)
+
+      - record: job:http_request_duration_p95:rate5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (
+              rate(http_request_duration_seconds_bucket{job="order-app", route!~"/metrics|/health|/ready"}[5m])
+            )
+          )
+
+  - name: order-app-alerts
+    rules:
+      - alert: OrderAppDown
+        expr: up{job="order-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: order-app
+        annotations:
+          summary: "Order app is down ({{ $labels.instance }})"
+          description: "Prometheus has been unable to scrape app:8000/metrics for more than 1 minute."
+          runbook: "docker compose ps; docker compose logs app; curl -fsS http://localhost:8000/health"
+
+      - alert: OrderAppHigh5xxRate
+        expr: job:http_5xx_ratio:rate5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: order-app
+        annotations:
+          summary: "5xx error ratio above 5% ({{ $value | humanizePercentage }})"
+          description: "More than 5% of HTTP responses were 5xx over the last 5 minutes."
+          runbook: "Check app logs in Loki/ELK filtered by level=error and status>=500."
+
+      - alert: OrderAppCritical5xxRate
+        expr: job:http_5xx_ratio:rate5m > 0.20
+        for: 2m
+        labels:
+          severity: critical
+          service: order-app
+        annotations:
+          summary: "5xx error ratio above 20% ({{ $value | humanizePercentage }})"
+          description: "More than 20% of HTTP responses were 5xx over the last 5 minutes."
+          runbook: "Check database connectivity first (GET /ready), then recent deploys."
+
+      - alert: OrderAppHighLatencyP95
+        expr: job:http_request_duration_p95:rate5m > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          service: order-app
+        annotations:
+          summary: "p95 latency above 500ms ({{ $value | humanizeDuration }})"
+          description: "HTTP p95 latency (excluding /metrics, /health, /ready) stayed above 500ms for 10 minutes."
+          runbook: "Compare with database CPU/connections; look for slow queries in app logs."
+
+      # "Stuck" = orders sitting in PENDING while nothing leaves PENDING.
+      # The app gauge has no per-order age, so this combines the gauge with
+      # the transition counter: PENDING > 0 and zero PENDING->* transitions
+      # in 15m. `unless` keeps the alert working before the first transition
+      # series exists. A future orders_pending_oldest_age_seconds gauge would
+      # make this exact; until then this is the honest approximation.
+      - alert: OrdersStuckPending
+        expr: |
+          (orders_by_status{status="PENDING"} > 0)
+          unless
+          (sum(rate(order_status_transitions_total{from_status="PENDING"}[15m])) > 0)
+        for: 5m
+        labels:
+          severity: warning
+          service: order-app
+        annotations:
+          summary: "{{ $value }} order(s) stuck in PENDING with no transitions in 15m"
+          description: "Orders are waiting in PENDING and none transitioned to PAID/CANCELLED in the last 15 minutes."
+          runbook: "GET /orders?status=PENDING; check payment flow and app logs for transition errors."
+
+      - alert: OrderHighCancellationRate
+        expr: |
+          sum(rate(order_status_transitions_total{to_status="CANCELLED"}[10m]))
+          /
+          clamp_min(sum(rate(orders_created_total[10m])), 0.001)
+          > 0.30
+        for: 10m
+        labels:
+          severity: warning
+          service: order-app
+        annotations:
+          summary: "Cancellations above 30% of new orders ({{ $value | humanizePercentage }})"
+          description: "order_status_transitions_total{to_status=\"CANCELLED\"} exceeds 30% of orders_created_total over 10 minutes."
+          runbook: "Filter app logs for CANCELLED transitions to find the dominant reason."

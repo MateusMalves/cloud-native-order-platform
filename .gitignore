@@ -1,0 +1,85 @@
+# ── Secrets & local environment ─────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+.secrets/
+
+# ── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# ── Terraform ───────────────────────────────────────────────────────────────
+# State and local working dirs never belong in git. The provider lock file
+# (.terraform.lock.hcl) SHOULD be committed, so it is deliberately not ignored.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# ── Kubernetes / Helm ───────────────────────────────────────────────────────
+*.kubeconfig
+kubeconfig
+charts/*/charts/
+*.tgz
+
+# ── Ansible ─────────────────────────────────────────────────────────────────
+*.retry
+.vault_pass
+vault-password.txt
+ansible/roles/*/tests/
+
+# ── Docker ──────────────────────────────────────────────────────────────────
+.dockerignore.local
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+
+# ── Observability / runtime data ────────────────────────────────────────────
+prometheus-data/
+grafana-data/
+loki-data/
+alloy-data/
+promtail-positions.yaml
+*.log
+logs/
+
+# ── Backups & local tooling ─────────────────────────────────────────────────
+backups/
+*.sql.gz
+.tools/
+
+# ── Editors & OS ────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

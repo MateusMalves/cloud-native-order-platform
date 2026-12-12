@@ -1,0 +1,48 @@
+// Grafana Alloy — modern replacement for Promtail, same job: ship the app's
+// JSON logs to Loki. Use EITHER this OR promtail-config.yml, not both.
+// Run: grafana/alloy run /etc/alloy/alloy-config.alloy
+// Only low-cardinality fields become labels (service, level, environment);
+// request_id/order_id stay inside the JSON line, parsed with `| json`.
+
+local.file_match "order_app" {
+  path_targets = [{
+    __path__    = "/var/log/order-app/*.log"
+    service     = "order-app"
+    environment = "local"
+  }]
+}
+
+loki.source.file "order_app" {
+  targets    = local.file_match.order_app.targets
+  forward_to = [loki.process.order_app.receiver]
+}
+
+loki.process "order_app" {
+  stage.json {
+    expressions = {
+      level     = "level"
+      timestamp = "timestamp"
+    }
+  }
+
+  stage.labels {
+    values = {
+      level = "",
+    }
+  }
+
+  stage.timestamp {
+    source            = "timestamp"
+    format            = "RFC3339Nano"
+    fallback_formats  = ["RFC3339"]
+    action_on_failure = "fudge"
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

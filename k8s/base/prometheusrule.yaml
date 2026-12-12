@@ -1,0 +1,67 @@
+# Requires the Prometheus Operator CRDs (kube-prometheus-stack).
+# Metric names assume the app exposes http_requests_total /
+# http_request_duration_seconds on /metrics (prometheus-fastapi-instrumentator
+# style); adjust the selectors if the instrumentation differs.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: order-platform
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: cloud-native-order-platform
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: order-platform.rules
+      rules:
+        - alert: OrderPlatformHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{namespace=~"orders.*", status=~"5.."}[5m]))
+              / sum(rate(http_requests_total{namespace=~"orders.*"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Order platform 5xx rate above 5% for 5m"
+            description: "5xx ratio is {{ $value | humanizePercentage }} in namespace {{ $labels.namespace }}."
+        - alert: OrderPlatformHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le, namespace) (rate(http_request_duration_seconds_bucket{namespace=~"orders.*"}[5m]))
+            ) > 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Order platform p95 latency above 1s for 10m"
+            description: "p95 latency is {{ $value | humanizeDuration }} in namespace {{ $labels.namespace }}."
+        - alert: OrderPlatformPodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace=~"orders.*", container="api"}[15m]) > 3
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Order platform pod restarting repeatedly"
+            description: "Pod {{ $labels.pod }} restarted more than 3 times in 15m."
+        - alert: OrderPlatformReplicasUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{namespace=~"orders.*", deployment="order-platform"}
+              < kube_deployment_spec_replicas{namespace=~"orders.*", deployment="order-platform"}
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Order platform has unavailable replicas"
+            description: "Available replicas below desired in namespace {{ $labels.namespace }} for 10m."
+        - alert: OrderPlatformHpaAtMaxReplicas
+          expr: |
+            kube_horizontalpodautoscaler_status_current_replicas{namespace=~"orders.*", horizontalpodautoscaler="order-platform"}
+              >= kube_horizontalpodautoscaler_spec_max_replicas{namespace=~"orders.*", horizontalpodautoscaler="order-platform"}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Order platform HPA pinned at max replicas"
+            description: "HPA at ceiling in namespace {{ $labels.namespace }}; consider raising maxReplicas or node capacity."

@@ -1,0 +1,22 @@
+---
+# Entry point:
+#   ansible-playbook playbooks/site.yml                 # everything
+#   ansible-playbook playbooks/site.yml --tags docker   # one role
+#   ansible-playbook playbooks/site.yml --check --diff  # dry run
+- name: Harden and prepare application hosts
+  hosts: app_hosts
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: docker
+      tags: [docker]
+
+- name: Prepare Kubernetes admin host (bastion / CI runner)
+  hosts: k8s_admin
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: k8s_tools
+      tags: [k8s_tools]

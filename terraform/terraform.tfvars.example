@@ -1,0 +1,24 @@
+# Example values -- copy to terraform.tfvars (git-ignored) and adjust.
+# Nothing here is a secret: the RDS password is managed by RDS/Secrets
+# Manager, and redis_auth_token must be injected from a secret store.
+aws_region  = "eu-west-1"
+environment = "dev"
+
+az_count           = 3
+single_nat_gateway = true # false in prod (one NAT per AZ)
+
+cluster_version                      = "1.31"
+cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"] # your office/VPN egress
+
+node_instance_types = ["t3.large"]
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 6
+node_capacity_type  = "ON_DEMAND"
+
+db_instance_class    = "db.t4g.medium"
+db_multi_az          = true
+db_deletion_protection = true
+
+redis_node_type          = "cache.t4g.small"
+redis_num_cache_clusters = 2

@@ -1,0 +1,16 @@
+# Grafana provisioning — dashboards (mounted at /etc/grafana/provisioning).
+# Dashboard JSON files are expected at /var/lib/grafana/dashboards in the
+# grafana container (bind-mount observability/grafana/dashboards there).
+apiVersion: 1
+
+providers:
+  - name: order-platform
+    orgId: 1
+    folder: Order Platform
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

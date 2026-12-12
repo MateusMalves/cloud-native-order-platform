@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Renders the Argo CD Applications for the dev environment.
+# The root app-of-apps (../../bootstrap) points at one of these overlays.
+resources:
+  - ../../base
+
+patches:
+  - path: patches/order-platform-application.yaml

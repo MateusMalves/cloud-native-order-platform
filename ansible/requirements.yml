@@ -1,0 +1,7 @@
+---
+# Only ansible.builtin modules are used, so no collections are required.
+# Pin any future collection here, e.g.:
+# collections:
+#   - name: community.general
+#     version: ">=9.0.0,<10.0.0"
+collections: []

@@ -1,0 +1,23 @@
+# Requires the Prometheus Operator CRDs (kube-prometheus-stack).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: order-platform
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: cloud-native-order-platform
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: order-platform
+      app.kubernetes.io/component: api
+  namespaceSelector:
+    matchNames:
+      - orders
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s

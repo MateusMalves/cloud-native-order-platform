@@ -1,0 +1,21 @@
+---
+common_packages:
+  - ca-certificates
+  - curl
+  - fail2ban
+  - git
+  - gnupg
+  - htop
+  - jq
+  - python3
+  - unattended-upgrades
+  - vim
+common_deploy_user: "{{ deploy_user | default('deploy') }}"
+common_deploy_ssh_public_key: "{{ deploy_ssh_public_key | default('') }}"
+common_deploy_sudo_nopasswd: true
+common_ssh_service: ssh
+common_ssh_permit_root_login: "no"
+common_ssh_password_authentication: "no"
+common_ssh_max_auth_tries: 3
+common_fail2ban_maxretry: 5
+common_fail2ban_bantime: 3600

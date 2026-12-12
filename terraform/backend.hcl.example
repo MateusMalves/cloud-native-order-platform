@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored), fill in real values, then:
+#   terraform init -backend-config=backend.hcl
+bucket         = "REPLACE-ME-tfstate"
+key            = "cloud-native-order-platform/terraform.tfstate"
+region         = "eu-west-1"
+dynamodb_table = "REPLACE-ME-tflock"
+encrypt        = true

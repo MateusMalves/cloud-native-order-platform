@@ -1,0 +1,108 @@
+---
+# Debian/Ubuntu hosts. Every task is idempotent: a second run reports
+# no changes (handlers only fire when their config actually changes).
+- name: Assert a supported OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == "Debian"
+    fail_msg: "The common role currently supports Debian/Ubuntu only."
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Create deploy user
+  ansible.builtin.user:
+    name: "{{ common_deploy_user }}"
+    shell: /bin/bash
+    create_home: true
+    state: present
+
+- name: Create deploy user SSH directory
+  ansible.builtin.file:
+    path: "/home/{{ common_deploy_user }}/.ssh"
+    state: directory
+    owner: "{{ common_deploy_user }}"
+    group: "{{ common_deploy_user }}"
+    mode: "0700"
+
+- name: Install deploy user authorized key
+  ansible.builtin.copy:
+    content: "{{ common_deploy_ssh_public_key }}\n"
+    dest: "/home/{{ common_deploy_user }}/.ssh/authorized_keys"
+    owner: "{{ common_deploy_user }}"
+    group: "{{ common_deploy_user }}"
+    mode: "0600"
+  when: common_deploy_ssh_public_key | length > 0
+
+- name: Grant deploy user sudo
+  ansible.builtin.template:
+    src: sudoers.j2
+    dest: "/etc/sudoers.d/{{ common_deploy_user }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+- name: Harden sshd configuration
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^#?{{ item.key }}\s'
+    line: "{{ item.key }} {{ item.value }}"
+    validate: "/usr/sbin/sshd -t -f %s"
+  loop:
+    - { key: PermitRootLogin, value: "{{ common_ssh_permit_root_login }}" }
+    - { key: PasswordAuthentication, value: "{{ common_ssh_password_authentication }}" }
+    - { key: PubkeyAuthentication, value: "yes" }
+    - { key: MaxAuthTries, value: "{{ common_ssh_max_auth_tries }}" }
+    - { key: X11Forwarding, value: "no" }
+    - { key: AllowUsers, value: "{{ common_deploy_user }} {{ ansible_user }}" }
+  notify: Restart ssh
+
+- name: Apply kernel network hardening sysctls
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (common role)
+      net.ipv4.conf.all.rp_filter = 1
+      net.ipv4.conf.default.rp_filter = 1
+      net.ipv4.tcp_syncookies = 1
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv6.conf.all.accept_redirects = 0
+      net.ipv4.conf.all.send_redirects = 0
+    dest: /etc/sysctl.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload sysctl
+
+- name: Configure fail2ban sshd jail
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Enable and start fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: Enable unattended security upgrades
+  ansible.builtin.copy:
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"

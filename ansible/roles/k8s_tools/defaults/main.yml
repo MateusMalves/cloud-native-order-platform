@@ -1,0 +1,7 @@
+---
+k8s_tools_kubectl_minor_version: "1.31"
+k8s_tools_helm_version: ""  # empty = latest stable from the Helm apt repo
+k8s_tools_kustomize_version: "5.4.3"
+k8s_tools_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+k8s_tools_kustomize_base_url: https://github.com/kubernetes-sigs/kustomize/releases/download
+k8s_tools_kustomize_tarball: "kustomize_v{{ k8s_tools_kustomize_version }}_linux_{{ k8s_tools_arch }}.tar.gz"

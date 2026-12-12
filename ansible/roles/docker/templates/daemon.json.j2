@@ -1,0 +1,10 @@
+{
+  "log-driver": "json-file",
+  "log-opts": {
+    "max-size": "{{ docker_log_max_size }}",
+    "max-file": "{{ docker_log_max_file }}"
+  },
+  "storage-driver": "overlay2",
+  "live-restore": {{ docker_live_restore | to_json }},
+  "no-new-privileges": true
+}

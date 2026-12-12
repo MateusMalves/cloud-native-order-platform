@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: order-platform-config
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: cloud-native-order-platform
+data:
+  APP_NAME: cloud-native-order-platform
+  APP_ENV: dev
+  LOG_LEVEL: INFO
+  PORT: "8000"
+  CACHE_TTL_SECONDS: "60"
+  OTEL_ENABLED: "false"
+  OTEL_EXPORTER: otlp
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.monitoring.svc.cluster.local:4318/v1/traces
+  # Non-secret AWS context. DATABASE_URL / REDIS_URL carry credentials and
+  # live in the Secret; build them from the Terraform outputs
+  # (rds_endpoint / redis_primary_endpoint) per environment.
+  AWS_REGION: eu-west-1
+  S3_ARTIFACTS_BUCKET: REPLACE-ME-artifacts-bucket
+  METRICS_ENABLED: "true"

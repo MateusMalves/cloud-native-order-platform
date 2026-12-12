@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: order-platform
+spec:
+  tls:
+    - hosts:
+        - orders.example.com
+      secretName: order-platform-tls
+  rules:
+    - host: orders.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: order-platform
+                port:
+                  name: http

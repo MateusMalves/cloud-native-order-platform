@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  author: Mateus Alves de Mendonca
+  description: Docker CE from the official apt repository, hardened daemon config.
+  license: MIT
+  min_ansible_version: "2.16"
+  platforms:
+    - name: Ubuntu
+      versions: ["all"]
+    - name: Debian
+      versions: ["all"]
+dependencies: []

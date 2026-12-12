@@ -1,0 +1,62 @@
+# Wave 0: the Prometheus Operator CRDs (ServiceMonitor/PrometheusRule) and
+# the monitoring stack must exist before the application syncs.
+# The stack itself is the kube-prometheus-stack Helm chart; the dashboards,
+# alert rules and scrape configuration for this platform live under
+# observability/ in this repository and are wired in through the chart
+# values below and through the ServiceMonitor + PrometheusRule shipped
+# with the application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: observability
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: cloud-native-order-platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argocd.io
+spec:
+  project: order-platform
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 65.5.1
+    helm:
+      releaseName: observability
+      valuesObject:
+        prometheus:
+          prometheusSpec:
+            retention: 15d
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            resources:
+              requests:
+                cpu: 250m
+                memory: 512Mi
+              limits:
+                cpu: "1"
+                memory: 1Gi
+        grafana:
+          admin:
+            existingSecret: grafana-admin
+        alertmanager:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

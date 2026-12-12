@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# dev overlay: everything environment-specific lives here, the base stays
+# environment-agnostic. Render with: kustomize build k8s/overlays/dev
+namespace: orders-dev
+
+resources:
+  - ../../base
+
+images:
+  - name: ghcr.io/mateusmalves/cloud-native-order-platform
+    newTag: dev
+
+replicas:
+  - name: order-platform
+    count: 1
+
+patches:
+  - path: patches/deployment.yaml
+  - path: patches/configmap.yaml
+  - path: patches/ingress.yaml
+  - path: patches/hpa.yaml
+  - path: patches/servicemonitor.yaml

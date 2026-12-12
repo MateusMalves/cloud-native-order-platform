@@ -1,0 +1,11 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: order-platform
+  namespace: argocd
+spec:
+  source:
+    targetRevision: main
+    path: k8s/overlays/dev
+  destination:
+    namespace: orders-dev

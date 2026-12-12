@@ -1,0 +1,76 @@
+---
+# kubectl + Helm from their official apt repositories (signed),
+# kustomize from the upstream release tarball.
+- name: Assert a supported OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == "Debian"
+    fail_msg: "The k8s_tools role currently supports Debian/Ubuntu only."
+
+- name: Create apt keyrings directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Kubernetes apt signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_tools_kubectl_minor_version }}/deb/Release.key"
+    dest: /etc/apt/keyrings/kubernetes.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Kubernetes apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/etc/apt/keyrings/kubernetes.asc]
+      https://pkgs.k8s.io/core:/stable:/v{{ k8s_tools_kubectl_minor_version }}/deb/ /
+    filename: kubernetes
+    state: present
+    update_cache: true
+
+- name: Install kubectl
+  ansible.builtin.apt:
+    name: kubectl
+    state: present
+
+- name: Download Helm apt signing key
+  ansible.builtin.get_url:
+    url: https://baltocdn.com/helm/signing.asc
+    dest: /etc/apt/keyrings/helm.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Helm apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ k8s_tools_arch }} signed-by=/etc/apt/keyrings/helm.asc]
+      https://baltocdn.com/helm/stable/debian/ all main
+    filename: helm
+    state: present
+    update_cache: true
+
+- name: Install Helm
+  ansible.builtin.apt:
+    name: "{{ 'helm=' + k8s_tools_helm_version if k8s_tools_helm_version else 'helm' }}"
+    state: present
+
+- name: Check installed kustomize version
+  ansible.builtin.command: kustomize version
+  register: k8s_tools_kustomize_current
+  changed_when: false
+  failed_when: false
+
+- name: Install kustomize from upstream release
+  ansible.builtin.unarchive:
+    src: "{{ k8s_tools_kustomize_base_url }}/kustomize%2Fv{{ k8s_tools_kustomize_version }}/{{ k8s_tools_kustomize_tarball }}"
+    dest: /usr/local/bin
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: k8s_tools_kustomize_version not in k8s_tools_kustomize_current.stdout

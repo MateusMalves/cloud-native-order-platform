@@ -1,0 +1,8 @@
+---
+# Shared, non-secret variables. Real secrets belong in Ansible Vault
+# (group_vars/all/vault.yml, git-ignored) or an external secret store.
+deploy_user: deploy
+# Public key only -- set to the operator's real key before running.
+# The SSH hardening in the common role disables password auth, so this
+# must be in place first or you will lock yourself out.
+deploy_ssh_public_key: ""

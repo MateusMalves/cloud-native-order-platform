@@ -1,0 +1,18 @@
+---
+# Example inventory -- copy to hosts.yml (git-ignored) with real hosts.
+# Addresses below are documentation ranges (RFC 5737), not real machines.
+all:
+  vars:
+    ansible_user: ubuntu
+    ansible_python_interpreter: /usr/bin/python3
+  children:
+    app_hosts:
+      hosts:
+        app-01.example.com:
+          ansible_host: 203.0.113.10
+        app-02.example.com:
+          ansible_host: 203.0.113.11
+    k8s_admin:
+      hosts:
+        bastion-01.example.com:
+          ansible_host: 203.0.113.20
