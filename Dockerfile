@@ -10,7 +10,7 @@ COPY requirements.txt .
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
     && /opt/venv/bin/pip install -r requirements.txt \
-    && /opt/venv/bin/pip uninstall -y setuptools
+    && /opt/venv/bin/pip uninstall -y pip setuptools wheel
 
 FROM python:3.13-slim AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
