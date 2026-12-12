@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: dependencies in a venv, slim non-root runtime.
-# The runtime image carries no pip/setuptools: the app runs from the venv.
+# The app runs from a venv; setuptools inherited from the base image is patched.
 
 FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 \
@@ -16,12 +16,13 @@ FROM python:3.13-slim AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-# Debian security updates, then drop pip/setuptools/ensurepip entirely:
-# nothing in production installs packages.
+# Debian security updates, then patch setuptools before removing the base
+# image's pip and ensurepip.
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/pip uninstall -y pip setuptools \
+    && /usr/local/bin/pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' \
+    && /usr/local/bin/pip uninstall -y pip \
     && rm -rf /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
