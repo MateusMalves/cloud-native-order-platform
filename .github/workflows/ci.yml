@@ -2,13 +2,14 @@
 # Validates every layer of the platform on each push/PR. Nothing here deploys
 # anywhere or spends cloud money: Terraform runs with -backend=false, the
 # the image scan fails on fixable HIGH/CRITICAL findings, and the only
-# publish step is GHCR on push to main (latest + commit SHA + v0.1.0,
-# the release tag the prod Kustomize overlay pins).
+# publish step is GHCR: latest + commit SHA on main, a version tag
+# only from a git tag (v*). Prod pins an immutable digest.
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -132,7 +133,7 @@ jobs:
       - name: Build overlays and validate manifests
         run: |
           set -euo pipefail
-          for env in dev prod; do
+          for env in dev prod prod-secrets; do
             dir=""
             for candidate in "k8s/overlays/$env" "k8s/$env" "kubernetes/overlays/$env"; do
               if [ -f "$candidate/kustomization.yaml" ] || [ -f "$candidate/kustomization.yml" ]; then
@@ -239,8 +240,8 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
-      - name: Log in to GHCR (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Log in to GHCR (push to main or version tag only)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: docker/login-action@v3.4.0
         with:
           registry: ghcr.io
@@ -254,12 +255,27 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
-          # latest: dev overlay. SHA: immutable per-build reference for
-          # promotion/rollback. v0.1.0: the release tag the base and
-          # prod Kustomize overlays pin -- pipeline and manifests meet.
+          # latest: dev overlay (mutable, dev pulls Always). SHA:
+          # immutable per-build reference; prod promotes by pinning the
+          # pushed digest in the prod overlay. No version tag here --
+          # version tags are published once, from git tags, below.
           tags: |
             ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
-            ${{ env.IMAGE_NAME }}:v0.1.0
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Push version tag to GHCR (git tag v* only)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@v6.15.0
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          # A version tag is published exactly once, when its git tag is
+          # pushed -- never overwritten by later main builds.
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.ref_name }}
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
