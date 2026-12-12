@@ -19,7 +19,7 @@ resource "aws_iam_role_policy_attachment" "cluster" {
 
 resource "aws_cloudwatch_log_group" "eks" {
   name              = "/aws/eks/${local.name_prefix}/cluster"
-  retention_in_days = 30
+  retention_in_days = 365
   kms_key_id        = aws_kms_key.main.arn
 }
 
@@ -33,8 +33,9 @@ resource "aws_eks_cluster" "main" {
   vpc_config {
     subnet_ids              = aws_subnet.private[*].id
     endpoint_private_access = true
-    endpoint_public_access  = true
-    public_access_cidrs     = var.cluster_endpoint_public_access_cidrs
+    # Public endpoint is opt-in and allowlisted; default private-only.
+    endpoint_public_access = var.cluster_endpoint_public_access
+    public_access_cidrs    = var.cluster_endpoint_public_access_cidrs
   }
 
   # Envelope-encrypt Kubernetes Secrets with the customer-managed key.
@@ -48,6 +49,17 @@ resource "aws_eks_cluster" "main" {
   access_config {
     authentication_mode                         = "API_AND_CONFIG_MAP"
     bootstrap_cluster_creator_admin_permissions = true
+  }
+
+  lifecycle {
+    precondition {
+      condition     = !(var.environment == "prod" && contains(var.cluster_endpoint_public_access_cidrs, "0.0.0.0/0"))
+      error_message = "cluster_endpoint_public_access_cidrs must not contain 0.0.0.0/0 in prod: allowlist explicit office/VPN CIDRs, or keep the endpoint private-only."
+    }
+    precondition {
+      condition     = !var.cluster_endpoint_public_access || length(var.cluster_endpoint_public_access_cidrs) > 0
+      error_message = "cluster_endpoint_public_access = true requires an explicit CIDR allowlist in cluster_endpoint_public_access_cidrs (AWS would otherwise default to 0.0.0.0/0)."
+    }
   }
 
   depends_on = [

@@ -15,7 +15,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "0"
   finalizers:
-    - resources-finalizer.argocd.argocd.io
+    - resources-finalizer.argocd.argoproj.io
 spec:
   project: order-platform
   source:

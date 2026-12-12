@@ -1,5 +1,8 @@
 # --- S3 artifacts bucket -------------------------------------------------------
 resource "aws_s3_bucket" "artifacts" {
+  #checkov:skip=CKV2_AWS_62:No event consumer exists for artifact uploads; notifications would publish to a queue nobody reads. Add when a consumer lands.
+  #checkov:skip=CKV_AWS_144:Single-region platform by design (eu-west-1); cross-region replication doubles storage/transfer cost for rebuildable artifacts. Versioning + lifecycle cover accidental deletion.
+  #checkov:skip=CKV_AWS_18:Server access logging needs a separate log bucket with its own lifecycle; object access is already audited via CloudTrail data events at account level.
   # Account id suffix keeps the globally-unique name collision-free.
   bucket = "${local.name_prefix}-artifacts-${data.aws_caller_identity.current.account_id}"
 

@@ -12,6 +12,7 @@ spec:
     # Helm charts for the observability stack (kube-prometheus-stack etc.)
     - https://prometheus-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
+    - https://charts.external-secrets.io
   destinations:
     - server: https://kubernetes.default.svc
       namespace: orders-dev
@@ -19,6 +20,8 @@ spec:
       namespace: orders-prod
     - server: https://kubernetes.default.svc
       namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: external-secrets
     - server: https://kubernetes.default.svc
       namespace: argocd
   clusterResourceWhitelist:

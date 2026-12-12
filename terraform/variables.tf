@@ -55,10 +55,21 @@ variable "cluster_version" {
   default     = "1.31"
 }
 
+variable "cluster_endpoint_public_access" {
+  description = "Expose the EKS API endpoint publicly (allowlisted by cluster_endpoint_public_access_cidrs). Default false: private access only, e.g. via VPN/bastion."
+  type        = bool
+  default     = false
+}
+
 variable "cluster_endpoint_public_access_cidrs" {
-  description = "CIDRs allowed to reach the public EKS API endpoint. Restrict this in prod."
+  description = "CIDRs allowed to reach the public EKS API endpoint when cluster_endpoint_public_access is true. Must be non-empty then; in prod, 0.0.0.0/0 is rejected by a precondition on the cluster."
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.cluster_endpoint_public_access_cidrs : can(cidrhost(cidr, 0))])
+    error_message = "cluster_endpoint_public_access_cidrs must contain valid CIDR blocks."
+  }
 }
 
 variable "node_instance_types" {
@@ -163,9 +174,21 @@ variable "redis_node_type" {
 }
 
 variable "redis_num_cache_clusters" {
-  description = "Number of Redis nodes (1 primary + replicas). >1 enables automatic failover and Multi-AZ."
+  description = "Number of Redis nodes (1 primary + replicas). Automatic failover and Multi-AZ are always on, so at least 2."
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.redis_num_cache_clusters >= 2
+    error_message = "redis_num_cache_clusters must be >= 2 (automatic failover / Multi-AZ)."
+  }
+}
+
+variable "app_secret_key" {
+  description = "Application SECRET_KEY, stored in the app-config secret in Secrets Manager and synced to the cluster by External Secrets Operator. Inject from a secret store / CI secret, never commit it. Required in prod."
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 variable "redis_auth_token" {

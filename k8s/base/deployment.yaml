@@ -60,6 +60,9 @@ spec:
         - name: api
           image: ghcr.io/mateusmalves/cloud-native-order-platform:v0.1.0
           imagePullPolicy: IfNotPresent
+          # Pods only serve. Migrations run once per release in the
+          # PreSync migration Job (migration-job.yaml), never per replica.
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - name: http
               containerPort: 8000
@@ -67,11 +70,12 @@ spec:
           envFrom:
             - configMapRef:
                 name: order-platform-config
+            # Required, never optional: dev ships the demo Secret, prod
+            # gets the real one from External Secrets Operator. If it is
+            # missing the pod does not start -- no silent SQLite fallback
+            # (the app also fails fast on APP_ENV=prod without Postgres).
             - secretRef:
                 name: order-platform-secrets
-                # Optional so prod can inject the real Secret via External
-                # Secrets Operator; the app still fails fast if it is absent.
-                optional: true
           env:
             - name: POD_NAME
               valueFrom:

@@ -25,6 +25,7 @@ USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
-# Apply migrations, then serve. In Kubernetes the migration step can move
-# to an initContainer/Job and the command overridden to plain uvicorn.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Serve only. Migrations are a separate, explicit step: the PreSync Job
+# in Kubernetes (k8s/base/migration-job.yaml) and the `migrate` service in
+# docker-compose -- never a side effect of starting a replica.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -10,7 +10,8 @@ resources:
 
 images:
   - name: ghcr.io/mateusmalves/cloud-native-order-platform
-    newTag: dev
+    # CI publishes latest on every push to main; dev tracks it.
+    newTag: latest
 
 replicas:
   - name: order-platform

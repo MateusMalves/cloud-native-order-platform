@@ -41,18 +41,24 @@ An orders API built like a product, not a demo:
   `CANCELLED` from `PENDING`/`PAID`; invalid transitions return `409`
 - Totals always calculated server-side in integer cents; clients cannot
   inject prices or totals
-- Paginated listing with status filter, read-through Redis cache with
-  invalidation on every write
+- Paginated listing with status filter, generation-versioned Redis
+  cache: invalidation bumps the generation, so a slow reader can never
+  repopulate a stale payload after a concurrent update
 - `/health` liveness, `/ready` readiness with a real database check,
   `/metrics` in Prometheus format
 - Structured JSON logs with request IDs, OpenTelemetry tracing
   (console/OTLP, env-driven)
-- Alembic migrations, Pydantic v2 validation, 39 automated tests
+- Alembic migrations, Pydantic v2 validation, 46 automated tests
+- Production fails fast: `APP_ENV=prod` refuses to start without a
+  PostgreSQL `DATABASE_URL` and a `REDIS_URL` -- no silent SQLite or
+  cache-disabled fallback when a Secret goes missing
 
 ## Run it locally
 
 The full stack — API, PostgreSQL, Redis, Prometheus, Grafana and Loki —
-comes up with one command:
+comes up with one command. A one-shot `migrate` service applies the
+Alembic migrations before the API starts; the API image itself only
+serves, exactly like in Kubernetes:
 
 ```bash
 docker compose up --build
@@ -78,7 +84,9 @@ orders by status and live JSON logs.
 
 - **VPC** across 3 AZs, public/private subnets, NAT, flow logs
 - **EKS** 1.31 with managed node groups, control-plane logging, KMS
-  envelope encryption for Secrets, OIDC provider for IRSA
+  envelope encryption for Secrets, OIDC provider for IRSA; the API
+  endpoint is private-only by default, public access is an explicit
+  CIDR allowlist (and `0.0.0.0/0` is rejected in prod)
 - **RDS PostgreSQL 16** — private, Multi-AZ, KMS-encrypted, automated
   backups, master password managed by Secrets Manager
 - **ElastiCache Redis 7** — TLS in transit, encryption at rest,
@@ -86,7 +94,11 @@ orders by status and live JSON logs.
 - **S3** for artifacts — versioning, KMS, public access blocked,
   lifecycle rules; **ECR** with immutable tags and scan-on-push
 - **IAM/IRSA** least privilege: the application role is pinned to its
-  namespace and service account and can only reach its own S3 prefix
+  namespace and service account, reaches only its own S3 prefix, and
+  reads exactly two Secrets Manager secrets for External Secrets
+  Operator
+- **Secrets Manager** app-config secret: `REDIS_URL` built from the
+  ElastiCache endpoint and AUTH token, plus the app `SECRET_KEY`
 
 ```bash
 cd terraform
@@ -100,11 +112,23 @@ terraform plan
 filesystem, dropped capabilities, seccomp, NetworkPolicy, HPA,
 PodDisruptionBudget, probes, resource limits) with `dev` and `prod`
 overlays for replicas, resources, hosts and autoscaling ceilings.
+Schema migrations run once per release as an Argo CD PreSync Job; API
+pods only serve. The `order-platform-secrets` Secret is required, never
+optional: dev ships a clearly-marked demo Secret, prod deletes it and
+External Secrets Operator syncs the real one from AWS Secrets Manager —
+`DATABASE_URL` templated in-cluster from the RDS-managed master secret
+(the password never touches Terraform state or Git), `REDIS_URL` and
+`SECRET_KEY` from the Terraform-managed app-config secret.
+
+Image tags meet the pipeline: CI publishes `latest` (dev overlay), the
+commit SHA (immutable per-build reference) and `v0.1.0` (the release tag
+base/prod pin). Promoting a specific build is a one-line `newTag` change
+to its SHA, or a digest pin, in the prod overlay.
 
 `gitops/` is Argo CD app-of-apps with sync waves: the AppProject lands
-first, the observability stack (kube-prometheus-stack) second, the
-application last — automated sync with prune and self-heal, so the
-cluster always matches this repository.
+first, the observability stack (kube-prometheus-stack) and External
+Secrets Operator second, the application last — automated sync with
+prune and self-heal, so the cluster always matches this repository.
 
 ## Configuration — Ansible
 
@@ -145,19 +169,19 @@ Every push runs six GitHub Actions jobs:
 
 | Job           | What it proves                                             |
 | ------------- | ---------------------------------------------------------- |
-| `python`      | Ruff + 39 pytest tests                                     |
-| `terraform`   | `fmt -check`, `init`, `validate`, tflint, Checkov          |
+| `python`      | Ruff check + format (blocking) + 46 pytest tests           |
+| `terraform`   | `fmt -check`, `init`, `validate`, tflint, Checkov (blocking) |
 | `kubernetes`  | Kustomize build for dev/prod + kubeconform strict schemas  |
 | `ansible`     | ansible-lint + playbook syntax check                       |
 | `observability` | `promtool check` on config and rules, dashboard JSON     |
-| `docker`      | Image build, Trivy scan, push to GHCR on `main`            |
+| `docker`      | Image build, Trivy gate on fixable HIGH/CRITICAL, push to GHCR (`latest` + SHA + `v0.1.0`) on `main` |
 
 ## Repository layout
 
 ```
 app/            FastAPI service, metrics, tracing, JSON logging
 migrations/     Alembic schema migrations
-tests/          39 tests: orders, idempotency, cache, metrics, CLI
+tests/          46 tests: orders, idempotency, cache race, prod fail-fast, metrics, CLI
 terraform/      AWS: VPC, EKS, RDS, ElastiCache, S3, ECR, IAM, KMS
 k8s/            Kustomize base + dev/prod overlays
 gitops/         Argo CD app-of-apps, sync waves
@@ -179,5 +203,13 @@ scripts/        Bash operations + Python ops CLI
   with a read-only root filesystem.
 - **GitOps as the deploy mechanism.** The cluster state is this
   repository; Argo CD reconciles it continuously.
+- **Migrations are a release step, not a startup side effect.** One
+  PreSync Job per release; replicas never race Alembic.
+- **Secrets flow one way.** Terraform outputs become Secrets Manager
+  entries, External Secrets Operator syncs them into the cluster, pods
+  require them, and prod config validation fails fast without them.
+- **CI gates are gates.** Ruff format, Checkov and Trivy (fixable
+  HIGH/CRITICAL) all fail the pipeline; the few Checkov skips are
+  justified inline next to the resources.
 - **Observability is part of the service.** Metrics, logs and traces
   ship with the code, and the alerts are validated like code.

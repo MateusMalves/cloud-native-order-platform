@@ -58,6 +58,16 @@ output "artifacts_bucket" {
   value       = aws_s3_bucket.artifacts.bucket
 }
 
+output "app_config_secret_arn" {
+  description = "Secrets Manager ARN of the app-config secret (REDIS_URL + SECRET_KEY) synced by External Secrets Operator."
+  value       = aws_secretsmanager_secret.app_config.arn
+}
+
+output "app_config_secret_name" {
+  description = "Name of the app-config secret; the prod ExternalSecret references this key."
+  value       = aws_secretsmanager_secret.app_config.name
+}
+
 output "ecr_repository_url" {
   description = "ECR repository URL for the application image."
   value       = aws_ecr_repository.app.repository_url

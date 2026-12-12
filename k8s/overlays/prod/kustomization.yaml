@@ -7,7 +7,14 @@ namespace: orders-prod
 
 resources:
   - ../../base
+  # Real secrets: External Secrets Operator syncs AWS Secrets Manager
+  # into the order-platform-secrets Secret (see externalsecret.yaml).
+  - secretstore.yaml
+  - externalsecret.yaml
 
+# Image promotion: CI publishes latest, the commit SHA and v0.1.0 on
+# every push to main. Prod pins the release tag; promote a specific build
+# by setting newTag to its commit SHA (or newName with an @sha256 digest).
 images:
   - name: ghcr.io/mateusmalves/cloud-native-order-platform
     newTag: v0.1.0
@@ -22,7 +29,7 @@ patches:
   - path: patches/ingress.yaml
   - path: patches/hpa.yaml
   - path: patches/servicemonitor.yaml
-  # The demo Secret must never reach prod: delete it here and let
-  # External Secrets Operator create `order-platform-secrets` from
-  # AWS Secrets Manager (the Deployment references it as optional).
+  # The demo Secret must never reach prod: delete it here; the
+  # ExternalSecret above creates the real `order-platform-secrets`,
+  # which the Deployment and migration Job require (not optional).
   - path: patches/delete-demo-secret.yaml

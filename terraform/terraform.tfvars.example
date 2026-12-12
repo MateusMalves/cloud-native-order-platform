@@ -8,7 +8,9 @@ az_count           = 3
 single_nat_gateway = true # false in prod (one NAT per AZ)
 
 cluster_version                      = "1.31"
-cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"] # your office/VPN egress
+# Public EKS endpoint is opt-in; default is private-only. To enable:
+# cluster_endpoint_public_access       = true
+# cluster_endpoint_public_access_cidrs = ["203.0.113.10/32"] # your office/VPN egress
 
 node_instance_types = ["t3.large"]
 node_desired_size   = 2

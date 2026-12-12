@@ -59,12 +59,16 @@ def get_order(order_id: str, session: DbSession, cache: Cache, response: Respons
     if cached is not None:
         response.headers["X-Cache"] = "HIT"
         return OrderOut.model_validate(cached)
+    # Capture the cache generation before the DB read: if a concurrent
+    # update invalidates while we read, our populate lands under the old
+    # generation and is never served (see app/cache.py).
+    generation = cache.generation(order_id)
     try:
         order = services.get_order(session, order_id)
     except services.OrderNotFound as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "order not found") from exc
     payload = OrderOut.model_validate(order)
-    cache.set_order(order_id, payload.model_dump(mode="json"))
+    cache.set_order(order_id, payload.model_dump(mode="json"), generation=generation)
     response.headers["X-Cache"] = "MISS"
     return payload
 

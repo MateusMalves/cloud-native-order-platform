@@ -23,6 +23,11 @@ class FakeRedis:
     def delete(self, key):
         self.store.pop(key, None)
 
+    def incr(self, key):
+        value = int(self.store.get(key, "0")) + 1
+        self.store[key] = str(value)
+        return value
+
     def ping(self):
         return True
 
@@ -35,6 +40,9 @@ class BrokenRedis:
         raise ConnectionError("redis down")
 
     def delete(self, key):
+        raise ConnectionError("redis down")
+
+    def incr(self, key):
         raise ConnectionError("redis down")
 
     def ping(self):
@@ -74,3 +82,26 @@ def test_broken_redis_falls_back_to_database(session_factory):
         ready = client.get("/ready")
         assert ready.status_code == 200  # Redis down does not block readiness
         assert ready.json()["redis"] == "unavailable"
+
+
+def test_stale_populate_after_invalidate_is_never_served(session_factory):
+    """The read-DB/populate vs update/invalidate race, replayed by hand.
+
+    A slow reader captures generation G, reads the DB (PENDING), and is
+    descheduled. Meanwhile the order is PAID and the cache invalidated
+    (generation G+1). The slow reader then populates its stale payload --
+    under generation G, where no reader will ever look again.
+    """
+    cache = OrderCache(FakeRedis())
+    with _client(session_factory, cache) as client:
+        order = create_order(client)
+        stale_generation = cache.generation(order["id"])
+        stale_payload = client.get(f"/orders/{order['id']}").json()
+        assert stale_payload["status"] == "PENDING"
+
+        client.patch(f"/orders/{order['id']}/status", json={"status": "PAID"})
+        # Slow reader finally populates its pre-update payload.
+        cache.set_order(order["id"], stale_payload, generation=stale_generation)
+
+        after = client.get(f"/orders/{order['id']}")
+        assert after.json()["status"] == "PAID"  # stale PENDING never served

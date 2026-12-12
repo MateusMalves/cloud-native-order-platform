@@ -88,8 +88,13 @@ resource "aws_db_instance" "main" {
 
   enabled_cloudwatch_logs_exports = ["postgresql", "upgrade"]
   performance_insights_enabled    = true
-  monitoring_interval             = 60
-  monitoring_role_arn             = aws_iam_role.rds_monitoring.arn
+  performance_insights_kms_key_id = aws_kms_key.main.arn
+  # IAM database authentication alongside the Secrets Manager password:
+  # workloads can connect with short-lived tokens instead of a static
+  # credential.
+  iam_database_authentication_enabled = true
+  monitoring_interval                 = 60
+  monitoring_role_arn                 = aws_iam_role.rds_monitoring.arn
 
   auto_minor_version_upgrade = true
   apply_immediately          = var.environment != "prod"

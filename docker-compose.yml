@@ -8,6 +8,22 @@
 # mounted read-only; this file only wires the services together.
 
 services:
+  # Migrations run once, before the API starts -- the same contract as
+  # the Kubernetes PreSync Job. The app image itself only serves.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cloud-native-order-platform:local
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      APP_ENV: compose
+      DATABASE_URL: postgresql+psycopg://orders:orders_demo_password@postgres:5432/orders
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   app:
     build:
       context: .
@@ -24,6 +40,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:

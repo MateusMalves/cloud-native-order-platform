@@ -8,6 +8,16 @@ resource "aws_vpc" "main" {
   }
 }
 
+# The VPC default security group allows all traffic between its members;
+# lock it down to nothing -- every workload uses an explicit group.
+resource "aws_default_security_group" "default" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "${local.name_prefix}-default-restricted"
+  }
+}
+
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
@@ -118,7 +128,7 @@ resource "aws_route_table_association" "private" {
 # --- VPC Flow Logs -----------------------------------------------------------
 resource "aws_cloudwatch_log_group" "flow_logs" {
   name              = "/aws/vpc/flow-logs/${local.name_prefix}"
-  retention_in_days = 30
+  retention_in_days = 365
   kms_key_id        = aws_kms_key.main.arn
 }
 

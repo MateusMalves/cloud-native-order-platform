@@ -27,7 +27,8 @@ resource "aws_iam_role" "app" {
 }
 
 # Least privilege: read/write only under orders/ in the artifacts bucket,
-# plus decrypt with the project key for those objects. Nothing else.
+# read the two application secrets (External Secrets Operator syncs them
+# through this same ServiceAccount), decrypt via those services only.
 resource "aws_iam_role_policy" "app" {
   name = "${local.name_prefix}-app"
   role = aws_iam_role.app.id
@@ -53,6 +54,29 @@ resource "aws_iam_role_policy" "app" {
           "s3:DeleteObject",
         ]
         Resource = ["${aws_s3_bucket.artifacts.arn}/orders/*"]
+      },
+      {
+        Sid    = "ReadAppSecretsForExternalSecrets"
+        Effect = "Allow"
+        Action = [
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:DescribeSecret",
+        ]
+        Resource = [
+          aws_secretsmanager_secret.app_config.arn,
+          aws_db_instance.main.master_user_secret[0].secret_arn,
+        ]
+      },
+      {
+        Sid      = "DecryptAppSecrets"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = [aws_kms_key.main.arn]
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "secretsmanager.${data.aws_region.current.name}.amazonaws.com"
+          }
+        }
       },
       {
         Sid    = "DecryptArtifacts"

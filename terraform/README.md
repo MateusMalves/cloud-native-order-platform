@@ -27,6 +27,24 @@ terraform apply   # manual, reviewed -- not automated here
 aws eks update-kubeconfig --region eu-west-1 --name order-platform-dev
 ```
 
-Then set the `app_iam_role_arn` output as the
-`eks.amazonaws.com/role-arn` annotation on the app ServiceAccount
-(see `../k8s/base/serviceaccount.yaml`).
+Then wire the outputs into the cluster manifests:
+
+- `app_iam_role_arn` -> the `eks.amazonaws.com/role-arn` annotation on
+  the app ServiceAccount (`../k8s/base/serviceaccount.yaml`). The same
+  role lets External Secrets Operator read the app-config secret and
+  the RDS master secret -- nothing else.
+- `rds_master_secret_arn` -> the `key` of the DB_* entries in
+  `../k8s/overlays/prod/externalsecret.yaml`. ESO templates
+  `DATABASE_URL` from it in-cluster; the password never enters
+  Terraform state.
+- `app_config_secret_name` (`order-platform-<env>/app-config`) already
+  matches the ExternalSecret; it carries `REDIS_URL` (built from the
+  ElastiCache endpoint + AUTH token) and `SECRET_KEY`. In prod,
+  `app_secret_key` and `redis_auth_token` must be injected from a
+  secret store -- a precondition enforces it.
+- `artifacts_bucket` -> `S3_ARTIFACTS_BUCKET` in the ConfigMap.
+
+The EKS API endpoint is private-only by default
+(`cluster_endpoint_public_access = false`). Enabling public access
+requires an explicit CIDR allowlist, and `0.0.0.0/0` is rejected when
+`environment = "prod"`.

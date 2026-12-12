@@ -6,6 +6,7 @@ resources:
   - serviceaccount.yaml
   - configmap.yaml
   - secret.yaml
+  - migration-job.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
