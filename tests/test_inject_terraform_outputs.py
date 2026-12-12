@@ -91,6 +91,27 @@ def test_dev_outputs_are_refused(overlay_root: Path, tmp_path: Path) -> None:
     assert mod.find_placeholders(overlay_root)  # nothing injected
 
 
+def test_missing_outputs_file_is_clean_execution_error(
+    overlay_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nonexistent" / "tf-outputs.json"
+    assert mod.main(["--root", str(overlay_root), "--outputs", str(missing)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith(f"error: [Errno 2] No such file or directory: '{missing}'")
+    assert "Traceback" not in err
+
+
+def test_invalid_json_outputs_is_clean_execution_error(
+    overlay_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    outputs = tmp_path / "tf.json"
+    outputs.write_text("{not json")
+    assert mod.main(["--root", str(overlay_root), "--outputs", str(outputs)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("error: outputs are not valid JSON:")
+    assert "Traceback" not in err
+
+
 def test_missing_environment_output_is_refused(overlay_root: Path, tmp_path: Path) -> None:
     outputs = tmp_path / "tf.json"
     bare = {k: v for k, v in FAKE_OUTPUTS.items() if k != "environment"}

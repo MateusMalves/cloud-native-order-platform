@@ -100,7 +100,12 @@ REQUIRED_ENVIRONMENT = {"environment": "prod", "app_namespace": "orders-prod"}
 
 def load_outputs(path: Path | None, terraform_dir: Path) -> dict[str, str]:
     if path is not None:
-        raw = path.read_text()
+        try:
+            raw = path.read_text()
+        except OSError as exc:
+            # Clean execution error, preserving the real errno/message:
+            # main() prefixes it with "error: ", exit 1, no traceback.
+            raise InjectionError(f"[Errno {exc.errno}] {exc.strerror}: '{path}'") from exc
     else:
         proc = subprocess.run(
             ["terraform", f"-chdir={terraform_dir}", "output", "-json"],
@@ -224,6 +229,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except InjectionError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"error: [Errno {exc.errno}] {exc.strerror}: '{exc.filename}'", file=sys.stderr)
         return 1
 
 
