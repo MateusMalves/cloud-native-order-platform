@@ -156,15 +156,23 @@ jobs:
           set -euo pipefail
           # main carries placeholders until prod is provisioned, so the
           # gate is not a per-push blocker; CI proves it instead: it
-          # must fail on the shipped overlays and pass after injection.
-          if python3 scripts/inject_terraform_outputs.py --check; then
-            echo "::error::promotion gate passed with placeholders present"
+          # must fail on the shipped overlays with exit 2 (placeholders)
+          # and the expected message -- an execution error (exit 1)
+          # must not pass as a legitimate gate failure.
+          set +e
+          gate_out="$(python3 scripts/inject_terraform_outputs.py --check 2>&1)"
+          gate_code=$?
+          set -e
+          echo "$gate_out"
+          if [ "$gate_code" -ne 2 ]; then
+            echo "::error::promotion gate exited $gate_code, expected 2 (placeholders present)"
             exit 1
           fi
+          grep -q "promotion gate: placeholders still present" <<<"$gate_out"
           work="$(mktemp -d)"
           cp -r k8s "$work/"
           cat > "$work/tf.json" <<'JSON'
-          {"rds_master_secret_arn":{"value":"arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds!db-fixture"},"app_config_secret_name":{"value":"order-platform-prod/app-config"},"app_iam_role_arn":{"value":"arn:aws:iam::123456789012:role/order-platform-prod-app"},"artifacts_bucket":{"value":"fixture-artifacts"},"aws_region":{"value":"eu-west-1"}}
+          {"rds_master_secret_arn":{"value":"arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds!db-fixture"},"app_config_secret_name":{"value":"order-platform-prod/app-config"},"app_iam_role_arn":{"value":"arn:aws:iam::123456789012:role/order-platform-prod-app"},"artifacts_bucket":{"value":"fixture-artifacts"},"aws_region":{"value":"eu-west-1"},"environment":{"value":"prod"},"app_namespace":{"value":"orders-prod"}}
           JSON
           python3 scripts/inject_terraform_outputs.py --root "$work" --outputs "$work/tf.json"
           python3 scripts/inject_terraform_outputs.py --root "$work" --check
