@@ -34,3 +34,22 @@ Bootstrap a cluster (Argo CD already installed in the `argocd` namespace):
 kubectl apply -n argocd -f gitops/bootstrap/root-application.yaml
 # dev cluster: edit spec.source.path to gitops/overlays/dev first
 ```
+
+## Promoting prod (Terraform outputs -> overlays)
+
+The prod overlays carry placeholders (`REPLACE-ME-...`) until an
+environment is provisioned. Promotion is scripted, in this order:
+
+```bash
+terraform -chdir=terraform apply
+terraform -chdir=terraform output -json > /tmp/tf-outputs.json
+python scripts/inject_terraform_outputs.py --outputs /tmp/tf-outputs.json
+python scripts/inject_terraform_outputs.py --check
+git commit -am "Promote prod overlays to provisioned AWS resources"
+```
+
+Argo CD then syncs `order-platform-secrets` (wave 1; its PostSync gate
+waits for the Secret) before the application (wave 2). The `--check`
+gate blocks a promotion that still contains placeholders; it is not a
+per-push CI gate, because `main` carries placeholders by design until
+provisioning happens. CI instead proves the gate against a fixture.

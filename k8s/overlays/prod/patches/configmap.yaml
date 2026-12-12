@@ -5,3 +5,6 @@ metadata:
 data:
   APP_ENV: prod
   LOG_LEVEL: INFO
+  # Injected from Terraform outputs by scripts/inject_terraform_outputs.py
+  AWS_REGION: REPLACE-ME-aws-region
+  S3_ARTIFACTS_BUCKET: REPLACE-ME-artifacts-bucket

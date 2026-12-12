@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: orders
+  name: orders-prod
   labels:
     app.kubernetes.io/part-of: cloud-native-order-platform
     # Baseline Pod Security Standards; the workload also satisfies restricted.

@@ -129,6 +129,31 @@ never overwritten by later main builds. Dev tracks `latest` with
 (`digest` in the prod overlay), so promoting a build is replacing
 that digest with the one CI pushed, and rollback is reverting it.
 
+Provisioning prod is the same shape — a scripted promotion, never a
+hand-edited ARN. The prod overlays ship with unmistakable placeholders
+(`REPLACE-ME-...`, account `111122223333`) because the real values only
+exist after Terraform runs in a real account, and this repository never
+commits a fabricated one:
+
+```bash
+terraform -chdir=terraform apply
+terraform -chdir=terraform output -json > /tmp/tf-outputs.json
+python scripts/inject_terraform_outputs.py --outputs /tmp/tf-outputs.json
+python scripts/inject_terraform_outputs.py --check   # promotion gate
+git commit -am "Promote prod overlays to provisioned AWS resources"
+```
+
+The injector writes `rds_master_secret_arn`, `app_config_secret_name`,
+`app_iam_role_arn`, `artifacts_bucket` and `aws_region` into the prod /
+prod-secrets overlays and fails loudly if an output is missing. The
+`--check` gate fails while any placeholder survives; it runs at
+promotion time (and in CI against an injected fixture, proving the
+gate), deliberately not as a blocking check on every push — `main`
+legitimately carries placeholders until an environment is provisioned.
+Once the promotion commit lands, Argo CD syncs secret provisioning
+(wave 1, gated on the Secret existing) and then the application
+(wave 2).
+
 `gitops/` is Argo CD app-of-apps with sync waves: the AppProject lands
 first, the observability stack (kube-prometheus-stack) and External
 Secrets Operator second, secret provisioning third (gated on the
@@ -167,6 +192,8 @@ version-checked). Lint-clean at the production profile.
 - `scripts/deploy-local.sh` — builds the stack and blocks on health
 - `scripts/ops_cli.py` — Python CLI for health checks and an
   orders-by-status report
+- `scripts/inject_terraform_outputs.py` — injects Terraform outputs
+  into the prod overlays; `--check` is the promotion gate
 
 ## CI/CD
 
