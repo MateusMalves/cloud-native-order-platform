@@ -169,6 +169,18 @@ jobs:
             exit 1
           fi
           grep -q "promotion gate: placeholders still present" <<<"$gate_out"
+          # Third case: a controlled execution error (missing outputs
+          # file) must exit 1 with its own message -- never 2, never 0.
+          set +e
+          err_out="$(python3 scripts/inject_terraform_outputs.py --outputs /nonexistent/tf-outputs.json 2>&1)"
+          err_code=$?
+          set -e
+          echo "$err_out"
+          if [ "$err_code" -ne 1 ]; then
+            echo "::error::execution error exited $err_code, expected 1"
+            exit 1
+          fi
+          grep -qi "error" <<<"$err_out"
           work="$(mktemp -d)"
           cp -r k8s "$work/"
           cat > "$work/tf.json" <<'JSON'
