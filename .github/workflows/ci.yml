@@ -180,7 +180,7 @@ jobs:
             echo "::error::execution error exited $err_code, expected 1"
             exit 1
           fi
-          grep -qi "error" <<<"$err_out"
+          grep -q "error: \[Errno 2\] No such file or directory" <<<"$err_out"
           work="$(mktemp -d)"
           cp -r k8s "$work/"
           cat > "$work/tf.json" <<'JSON'
