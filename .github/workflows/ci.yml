@@ -1,7 +1,9 @@
 # CI — cloud-native-order-platform
 # Validates every layer of the platform on each push/PR. Nothing here deploys
 # anywhere or spends cloud money: Terraform runs with -backend=false, the
-# image scan is report-only, and the only publish step is GHCR on push to main.
+# the image scan fails on fixable HIGH/CRITICAL findings, and the only
+# publish step is GHCR on push to main (latest + commit SHA + v0.1.0,
+# the release tag the prod Kustomize overlay pins).
 name: CI
 
 on:
@@ -58,7 +60,7 @@ jobs:
           targets="app"
           [ -d tests ] && targets="app tests"
           ruff check $targets
-          ruff format --check $targets || echo "::warning::ruff format check failed (non-blocking)"
+          ruff format --check $targets
 
       - name: Pytest
         run: python -m pytest -q
@@ -104,13 +106,13 @@ jobs:
 
       - name: Run TFLint
         run: |
-          tflint --init || true
+          tflint --init
           tflint --recursive --minimum-failure-severity=error
 
-      - name: Checkov (report mode — findings do not block the pipeline yet)
+      - name: Checkov (blocking; justified skips live next to the resources)
         run: |
           python3 -m pip install --quiet "checkov==3.2.334"
-          checkov -d . --framework terraform --compact --soft-fail
+          checkov -d . --framework terraform --compact
 
   kubernetes:
     name: Kubernetes (kustomize + kubeconform)
@@ -228,14 +230,14 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Trivy scan (report mode — never fails the build)
+      - name: Trivy scan (fails on fixable HIGH/CRITICAL; unfixed ignored)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: order-platform:ci
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "0"
+          exit-code: "1"
 
       - name: Log in to GHCR (push to main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -252,8 +254,12 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
+          # latest: dev overlay. SHA: immutable per-build reference for
+          # promotion/rollback. v0.1.0: the release tag the base and
+          # prod Kustomize overlays pin -- pipeline and manifests meet.
           tags: |
             ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:v0.1.0
           cache-from: type=gha
           cache-to: type=gha,mode=max
