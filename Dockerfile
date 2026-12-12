@@ -1,29 +1,28 @@
 # syntax=docker/dockerfile:1
 # Multi-stage build: dependencies in a venv, slim non-root runtime.
-# The app runs from a venv; setuptools inherited from the base image is patched.
+# The runtime image contains only the Python interpreter and app dependencies.
 
-FROM python:3.13-slim AS builder
+FROM debian:trixie-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3.13 python3.13-venv \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY requirements.txt .
-RUN python -m venv /opt/venv \
+RUN python3.13 -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip \
     && /opt/venv/bin/pip install -r requirements.txt \
     && /opt/venv/bin/pip uninstall -y setuptools
 
-FROM python:3.13-slim AS runtime
+FROM debian:trixie-slim AS runtime
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
-# Debian security updates, then patch setuptools before removing the base
-# image's pip and ensurepip.
 RUN apt-get update \
     && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/pip install --no-cache-dir --upgrade 'setuptools>=78.1.1' \
-    && /usr/local/bin/pip uninstall -y pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip
+    && apt-get install -y --no-install-recommends python3.13 \
+    && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
