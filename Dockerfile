@@ -21,7 +21,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 RUN apt-get update \
     && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/pip uninstall -y pip setuptools \
+    && /usr/local/bin/pip uninstall -y setuptools \
+    && /usr/local/bin/pip uninstall -y pip \
     && rm -rf /usr/local/lib/python3.13/ensurepip
 RUN groupadd --system app && useradd --system --gid app --home /app app
 WORKDIR /app
