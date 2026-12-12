@@ -8,15 +8,22 @@ overlays/{dev,prod}               <- Kustomize overlays patching the Application
 base/  AppProject (wave -1)
        observability Application (wave 0, kube-prometheus-stack, ns: monitoring)
        external-secrets Application (wave 0, ESO chart + CRDs, ns: external-secrets)
-       order-platform Application (wave 1, path: k8s/overlays/<env>)
+       order-platform-secrets Application (wave 1, path: k8s/overlays/prod-secrets)
+       order-platform Application (wave 2, path: k8s/overlays/<env>)
 ```
 
 Every Application uses automated sync with `prune` + `selfHeal`,
 `CreateNamespace`, server-side apply and bounded retry with backoff.
 Sync waves guarantee the Prometheus Operator and External Secrets CRDs
-exist before the app's ServiceMonitor/PrometheusRule/SecretStore/
-ExternalSecret are applied; inside the app sync, the migration Job runs
-as a PreSync hook before the Deployment rolls. Every Application carries
+exist before anything consumes them. Secret provisioning is its own
+Application (wave 1): it owns the namespace, the app ServiceAccount,
+the SecretStore and the ExternalSecret, and its PostSync wait Job only
+completes once ESO has written `order-platform-secrets`. The
+application (wave 2) starts after that, so on a fresh install its
+PreSync migration Job -- which mounts that Secret -- never runs before
+the Secret exists. Inside the app sync, the migration Job runs as a
+PreSync hook before the Deployment rolls. Dev deletes the secrets
+Application (it uses the base demo Secret). Every Application carries
 the `resources-finalizer.argocd.argoproj.io` finalizer, so deleting an
 Application cascades to its managed resources. The AppProject restricts
 source repos, destination namespaces and cluster-scoped resources.

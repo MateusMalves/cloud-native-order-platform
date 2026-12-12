@@ -48,6 +48,9 @@ class BrokenRedis:
     def ping(self):
         raise ConnectionError("redis down")
 
+    def eval(self, script, numkeys, *keys_and_args):
+        raise ConnectionError("redis down")
+
 
 def _client(session_factory, cache) -> TestClient:
     app = create_app(
@@ -105,3 +108,57 @@ def test_stale_populate_after_invalidate_is_never_served(session_factory):
 
         after = client.get(f"/orders/{order['id']}")
         assert after.json()["status"] == "PAID"  # stale PENDING never served
+
+
+class AtomicFakeRedis(FakeRedis):
+    """FakeRedis with an eval() that runs the get script atomically."""
+
+    def eval(self, script, numkeys, generation_key, prefix):
+        generation = self.store.get(generation_key, "0")
+        return self.store.get(f"{prefix}{generation}")
+
+
+class RacingRedis(FakeRedis):
+    """No eval(): an update lands between generation capture and payload read.
+
+    The first payload GET simulates the interleaving: a concurrent update
+    commits and invalidates (generation G -> G+1) while this reader is
+    fetching the generation-G payload, which it then returns.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.armed = False
+
+    def get(self, key):
+        value = super().get(key)
+        if self.armed and ":v" in key:
+            self.armed = False
+            generation_key = key.rsplit(":v", 1)[0] + ":generation"
+            self.incr(generation_key)  # concurrent update invalidates
+        return value
+
+
+def test_cache_hit_race_update_between_generation_and_payload():
+    """Hit-path race: payload read under G after invalidation to G+1.
+
+    Without the generation re-check, get_order would return the stale
+    pre-update payload. It must discard it and report a miss instead.
+    """
+    redis = RacingRedis()
+    cache = OrderCache(redis)
+    cache.set_order("o1", {"id": "o1", "status": "PENDING"})
+    redis.armed = True
+    assert cache.get_order("o1") is None  # stale hit discarded, not served
+
+
+def test_cache_hit_atomic_read_never_serves_stale_generation():
+    """With Lua available, generation+payload are one atomic read."""
+    redis = AtomicFakeRedis()
+    cache = OrderCache(redis)
+    cache.set_order("o1", {"id": "o1", "status": "PENDING"})
+    assert cache.get_order("o1")["status"] == "PENDING"
+    cache.invalidate("o1")
+    assert cache.get_order("o1") is None  # old generation unreachable
+    cache.set_order("o1", {"id": "o1", "status": "PAID"})
+    assert cache.get_order("o1")["status"] == "PAID"

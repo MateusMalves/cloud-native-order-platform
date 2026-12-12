@@ -34,7 +34,7 @@ Then wire the outputs into the cluster manifests:
   role lets External Secrets Operator read the app-config secret and
   the RDS master secret -- nothing else.
 - `rds_master_secret_arn` -> the `key` of the DB_* entries in
-  `../k8s/overlays/prod/externalsecret.yaml`. ESO templates
+  `../k8s/overlays/prod-secrets/externalsecret.yaml`. ESO templates
   `DATABASE_URL` from it in-cluster; the password never enters
   Terraform state.
 - `app_config_secret_name` (`order-platform-<env>/app-config`) already

@@ -1,4 +1,6 @@
-# Wave 1: after observability, so ServiceMonitor/PrometheusRule CRDs exist.
+# Wave 2: after observability (CRDs) and after order-platform-secrets
+# (wave 1), whose PostSync gate confirms order-platform-secrets exists
+# before this sync runs its PreSync migration Job against it.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -7,7 +9,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: cloud-native-order-platform
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "2"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

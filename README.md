@@ -114,20 +114,25 @@ PodDisruptionBudget, probes, resource limits) with `dev` and `prod`
 overlays for replicas, resources, hosts and autoscaling ceilings.
 Schema migrations run once per release as an Argo CD PreSync Job; API
 pods only serve. The `order-platform-secrets` Secret is required, never
-optional: dev ships a clearly-marked demo Secret, prod deletes it and
-External Secrets Operator syncs the real one from AWS Secrets Manager —
+optional: dev ships a clearly-marked demo Secret; in prod, secret
+provisioning is a separate GitOps Application (sync-wave 1, with a
+PostSync gate that waits until the Secret exists) and External Secrets
+Operator syncs the real one from AWS Secrets Manager —
 `DATABASE_URL` templated in-cluster from the RDS-managed master secret
 (the password never touches Terraform state or Git), `REDIS_URL` and
 `SECRET_KEY` from the Terraform-managed app-config secret.
 
-Image tags meet the pipeline: CI publishes `latest` (dev overlay), the
-commit SHA (immutable per-build reference) and `v0.1.0` (the release tag
-base/prod pin). Promoting a specific build is a one-line `newTag` change
-to its SHA, or a digest pin, in the prod overlay.
+Image tags meet the pipeline: CI publishes `latest` + the commit SHA
+on `main`, and a version tag exactly once from a git tag (`v*`) --
+never overwritten by later main builds. Dev tracks `latest` with
+`imagePullPolicy: Always`; prod pins an immutable digest
+(`digest` in the prod overlay), so promoting a build is replacing
+that digest with the one CI pushed, and rollback is reverting it.
 
 `gitops/` is Argo CD app-of-apps with sync waves: the AppProject lands
 first, the observability stack (kube-prometheus-stack) and External
-Secrets Operator second, the application last — automated sync with
+Secrets Operator second, secret provisioning third (gated on the
+Secret actually existing), the application last — automated sync with
 prune and self-heal, so the cluster always matches this repository.
 
 ## Configuration — Ansible
@@ -169,19 +174,19 @@ Every push runs six GitHub Actions jobs:
 
 | Job           | What it proves                                             |
 | ------------- | ---------------------------------------------------------- |
-| `python`      | Ruff check + format (blocking) + 46 pytest tests           |
+| `python`      | Ruff check + format (blocking) + 48 pytest tests           |
 | `terraform`   | `fmt -check`, `init`, `validate`, tflint, Checkov (blocking) |
 | `kubernetes`  | Kustomize build for dev/prod + kubeconform strict schemas  |
 | `ansible`     | ansible-lint + playbook syntax check                       |
 | `observability` | `promtool check` on config and rules, dashboard JSON     |
-| `docker`      | Image build, Trivy gate on fixable HIGH/CRITICAL, push to GHCR (`latest` + SHA + `v0.1.0`) on `main` |
+| `docker`      | Image build, Trivy gate on fixable HIGH/CRITICAL, push to GHCR (`latest` + SHA on `main`, version tag from git tag `v*`) |
 
 ## Repository layout
 
 ```
 app/            FastAPI service, metrics, tracing, JSON logging
 migrations/     Alembic schema migrations
-tests/          46 tests: orders, idempotency, cache race, prod fail-fast, metrics, CLI
+tests/          48 tests: orders, idempotency, cache race, prod fail-fast, metrics, CLI
 terraform/      AWS: VPC, EKS, RDS, ElastiCache, S3, ECR, IAM, KMS
 k8s/            Kustomize base + dev/prod overlays
 gitops/         Argo CD app-of-apps, sync waves

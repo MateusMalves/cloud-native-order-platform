@@ -1,0 +1,7 @@
+# Owned by the order-platform-secrets Application (sync-wave 1), which
+# must create it before this Application syncs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: orders
+$patch: delete

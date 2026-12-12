@@ -1,5 +1,10 @@
 # Schema migrations run exactly once per release, never per replica.
 # Argo CD executes this Job as a PreSync hook before applying the new
+# Deployment. Ordering guarantee: in prod the order-platform-secrets
+# Application (sync-wave 1) has already synced and its PostSync wait
+# Job has confirmed order-platform-secrets exists before this
+# Application (sync-wave 2) starts -- the Secret is never created by
+# the same sync that runs this hook.
 # Deployment; BeforeHookCreation deletes the previous run's Job so the
 # (immutable) Job spec can carry the new image tag. API pods only serve.
 apiVersion: batch/v1
@@ -36,7 +41,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: ghcr.io/mateusmalves/cloud-native-order-platform:v0.1.0
+          image: ghcr.io/mateusmalves/cloud-native-order-platform:latest
           imagePullPolicy: IfNotPresent
           command: ["alembic", "upgrade", "head"]
           envFrom:

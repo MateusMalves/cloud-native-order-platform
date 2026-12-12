@@ -58,7 +58,7 @@ spec:
                     app.kubernetes.io/component: api
       containers:
         - name: api
-          image: ghcr.io/mateusmalves/cloud-native-order-platform:v0.1.0
+          image: ghcr.io/mateusmalves/cloud-native-order-platform:latest
           imagePullPolicy: IfNotPresent
           # Pods only serve. Migrations run once per release in the
           # PreSync migration Job (migration-job.yaml), never per replica.

@@ -19,6 +19,7 @@ replicas:
 
 patches:
   - path: patches/deployment.yaml
+  - path: patches/migration-job.yaml
   - path: patches/configmap.yaml
   - path: patches/ingress.yaml
   - path: patches/hpa.yaml

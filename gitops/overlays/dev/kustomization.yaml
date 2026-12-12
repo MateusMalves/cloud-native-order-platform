@@ -8,3 +8,4 @@ resources:
 
 patches:
   - path: patches/order-platform-application.yaml
+  - path: patches/delete-secrets-application.yaml

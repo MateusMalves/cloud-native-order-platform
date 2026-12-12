@@ -7,17 +7,19 @@ namespace: orders-prod
 
 resources:
   - ../../base
-  # Real secrets: External Secrets Operator syncs AWS Secrets Manager
-  # into the order-platform-secrets Secret (see externalsecret.yaml).
-  - secretstore.yaml
-  - externalsecret.yaml
+  # No SecretStore/ExternalSecret here: secret provisioning is its own
+  # GitOps unit (k8s/overlays/prod-secrets, sync-wave 1) so the Secret
+  # exists before this Application's PreSync migration Job runs.
 
-# Image promotion: CI publishes latest, the commit SHA and v0.1.0 on
-# every push to main. Prod pins the release tag; promote a specific build
-# by setting newTag to its commit SHA (or newName with an @sha256 digest).
+# Image promotion: prod runs an immutable digest, never a mutable tag.
+# CI publishes latest + commit SHA on main and a version tag only from a
+# git tag (v*). Promote a build by replacing digest with the digest
+# CI pushed for that commit; rollback is reverting this line.
+# IfNotPresent is safe here precisely because a digest cannot change
+# under the node.
 images:
   - name: ghcr.io/mateusmalves/cloud-native-order-platform
-    newTag: v0.1.0
+    digest: sha256:2e6c164d5e7c15e59268ab23fbe6676931f94b09ebf958b514138404d02c4448
 
 replicas:
   - name: order-platform
@@ -29,7 +31,10 @@ patches:
   - path: patches/ingress.yaml
   - path: patches/hpa.yaml
   - path: patches/servicemonitor.yaml
-  # The demo Secret must never reach prod: delete it here; the
-  # ExternalSecret above creates the real `order-platform-secrets`,
-  # which the Deployment and migration Job require (not optional).
+  # The demo Secret must never reach prod: delete it here; the real
+  # order-platform-secrets is created by the secrets Application
+  # (sync-wave 1) before this sync starts.
   - path: patches/delete-demo-secret.yaml
+  # Namespace + app ServiceAccount are owned by the secrets Application.
+  - path: patches/delete-namespace.yaml
+  - path: patches/delete-serviceaccount.yaml

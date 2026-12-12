@@ -1,0 +1,12 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: order-platform-migrate
+spec:
+  template:
+    spec:
+      containers:
+        - name: migrate
+          # Dev tracks the mutable latest tag; Always so a re-push is
+          # never masked by a node-cached image.
+          imagePullPolicy: Always

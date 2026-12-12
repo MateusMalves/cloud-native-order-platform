@@ -1,0 +1,40 @@
+# Least privilege for the wait Job: read exactly one Secret by name.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: wait-for-secret
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: secrets-wait
+    app.kubernetes.io/part-of: cloud-native-order-platform
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: wait-for-secret
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: secrets-wait
+    app.kubernetes.io/part-of: cloud-native-order-platform
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["order-platform-secrets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: wait-for-secret
+  labels:
+    app.kubernetes.io/name: order-platform
+    app.kubernetes.io/component: secrets-wait
+    app.kubernetes.io/part-of: cloud-native-order-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: wait-for-secret
+subjects:
+  - kind: ServiceAccount
+    name: wait-for-secret

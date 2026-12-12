@@ -5,4 +5,5 @@ resources:
   - appproject.yaml
   - observability-application.yaml
   - external-secrets-application.yaml
+  - order-platform-secrets-application.yaml
   - order-platform-application.yaml

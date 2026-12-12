@@ -18,4 +18,4 @@ resources:
 
 images:
   - name: ghcr.io/mateusmalves/cloud-native-order-platform
-    newTag: v0.1.0
+    newTag: latest

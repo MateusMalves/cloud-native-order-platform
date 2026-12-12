@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# prod-secrets overlay: secret provisioning as its own GitOps unit.
+# The order-platform-secrets Application (gitops/, sync-wave 1) syncs
+# this BEFORE the order-platform Application (sync-wave 2), and its
+# PostSync wait Job only completes once the ExternalSecret has produced
+# the order-platform-secrets Secret. That ordering is what makes a
+# fresh install work: the app's PreSync migration Job requires the
+# Secret, so the Secret must exist before the app sync even starts --
+# it cannot be created by a resource in the same sync as the hook.
+namespace: orders-prod
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - secretstore.yaml
+  - externalsecret.yaml
+  - rbac.yaml
+  - wait-for-secret-job.yaml

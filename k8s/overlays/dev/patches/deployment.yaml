@@ -7,6 +7,8 @@ spec:
     spec:
       containers:
         - name: api
+          # Dev tracks mutable latest; Always defeats node cache.
+          imagePullPolicy: Always
           resources:
             requests:
               cpu: 100m
